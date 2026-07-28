@@ -19,26 +19,44 @@ export function getNotionToken(): string | null {
   }
 }
 
-export function setNotionToken(token: string): void {
+/**
+ * Persists the integration token, replacing any token already stored — token
+ * rotation must not be a silent no-op. Returns false (and logs) when the write
+ * fails so callers can report the failure instead of claiming a saved token.
+ */
+export function setNotionToken(token: string): boolean {
   try {
     const db = getDbInstance();
-    db.prepare(
-      "INSERT OR IGNORE INTO key_value (namespace, key, value) VALUES (?, ?, ?)"
-    ).run(NOTION_NAMESPACE, NOTION_TOKEN_KEY, JSON.stringify(token));
-  } catch {
-    // Non-fatal — token still works in-memory if persistence fails.
+    db.prepare("INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)").run(
+      NOTION_NAMESPACE,
+      NOTION_TOKEN_KEY,
+      JSON.stringify(token)
+    );
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to persist Notion integration token:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
-export function clearNotionToken(): void {
+/** Returns false (and logs) when the delete fails — the token is still stored. */
+export function clearNotionToken(): boolean {
   try {
     const db = getDbInstance();
     db.prepare("DELETE FROM key_value WHERE namespace = ? AND key = ?").run(
       NOTION_NAMESPACE,
       NOTION_TOKEN_KEY
     );
-  } catch {
-    // Non-fatal.
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to clear Notion integration token:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 

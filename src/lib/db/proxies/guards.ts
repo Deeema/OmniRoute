@@ -1,5 +1,18 @@
 import { getDbInstance } from "../core";
 
+/**
+ * These guards deliberately keep their permissive default when SQLite is
+ * unreachable — a DB hiccup must not take down every request — but the failure
+ * has to be visible: it silently disables the #6246 / #7380 fail-closed egress
+ * checks while it lasts.
+ */
+function warnGuardFailure(guard: string, error: unknown): void {
+  console.warn(
+    `[DB] Proxy guard "${guard}" could not be evaluated, defaulting to permissive:`,
+    error instanceof Error ? error.message : String(error)
+  );
+}
+
 export const PROXY_ALIVE_PREDICATE =
   "(p.status IS NULL OR LOWER(p.status) NOT IN ('inactive','error','disabled','dead','down'))";
 
@@ -11,10 +24,12 @@ export function isGlobalProxyEnabled(db: ReturnType<typeof getDbInstance>): bool
     if (!row?.value) return true;
     try {
       return JSON.parse(row.value) !== false;
-    } catch {
+    } catch (error: unknown) {
+      warnGuardFailure("isGlobalProxyEnabled/parse", error);
       return true;
     }
-  } catch {
+  } catch (error: unknown) {
+    warnGuardFailure("isGlobalProxyEnabled", error);
     return true;
   }
 }
@@ -44,7 +59,8 @@ export function hasBlockingProxyAssignment(connectionId: string, providerId?: st
       )
       .get(connectionId, provider);
     return !!dead;
-  } catch {
+  } catch (error: unknown) {
+    warnGuardFailure("hasBlockingProxyAssignment", error);
     return false;
   }
 }
@@ -75,7 +91,8 @@ export function hasBlockingProxyAssignmentForProvider(providerId: string): boole
       )
       .get(providerId, providerId) as { assigned?: number; alive?: number } | undefined;
     return assignments?.assigned === 1 && assignments.alive === 0;
-  } catch {
+  } catch (error: unknown) {
+    warnGuardFailure("hasBlockingProxyAssignmentForProvider", error);
     return false;
   }
 }

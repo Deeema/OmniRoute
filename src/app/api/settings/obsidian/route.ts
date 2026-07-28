@@ -13,10 +13,12 @@ import {
 import { createObsidianClient } from "@/lib/obsidian/api";
 import { sanitizeErrorMessage } from "@omniroute/open-sse/utils/error";
 
-const setTokenSchema = z.object({
-  token: z.string().min(1).max(5000),
-  baseUrl: z.string().url().optional(),
-}).strict();
+const setTokenSchema = z
+  .object({
+    token: z.string().min(1).max(5000),
+    baseUrl: z.string().url().optional(),
+  })
+  .strict();
 
 export async function GET(request: NextRequest) {
   if (!(await isAuthenticated(request))) {
@@ -86,9 +88,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    setObsidianToken(parsed.data.token);
-    if (parsed.data.baseUrl) {
-      setObsidianBaseUrl(parsed.data.baseUrl);
+    if (!setObsidianToken(parsed.data.token)) {
+      return NextResponse.json(
+        { error: "Failed to persist Obsidian API token", connected: false },
+        { status: 500 }
+      );
+    }
+    if (parsed.data.baseUrl && !setObsidianBaseUrl(parsed.data.baseUrl)) {
+      return NextResponse.json(
+        { error: "Failed to persist Obsidian base URL", connected: false },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({
@@ -97,7 +107,10 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: sanitizeErrorMessage(msg), connected: false }, { status: 400 });
+    return NextResponse.json(
+      { error: sanitizeErrorMessage(msg), connected: false },
+      { status: 400 }
+    );
   }
 }
 
@@ -107,7 +120,12 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    clearObsidianToken();
+    if (!clearObsidianToken()) {
+      return NextResponse.json(
+        { error: "Failed to clear Obsidian API token", connected: true },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({
       connected: false,
       message: "Obsidian integration disconnected",

@@ -25,27 +25,41 @@ export function getObsidianToken(): string | null {
   }
 }
 
-export function setObsidianToken(token: string): void {
+/** Returns false (and logs) when the write fails, so callers never report a phantom save. */
+export function setObsidianToken(token: string): boolean {
   try {
     const db = getDbInstance();
     const encrypted = encrypt(token) ?? token;
-    db.prepare(
-      "INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)"
-    ).run(OBSIDIAN_NAMESPACE, OBSIDIAN_TOKEN_KEY, JSON.stringify(encrypted));
-  } catch {
-    // Non-fatal — token still works in-memory if persistence fails.
+    db.prepare("INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)").run(
+      OBSIDIAN_NAMESPACE,
+      OBSIDIAN_TOKEN_KEY,
+      JSON.stringify(encrypted)
+    );
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to persist Obsidian API token:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
-export function clearObsidianToken(): void {
+/** Returns false (and logs) when the delete fails — the stored value is still there. */
+export function clearObsidianToken(): boolean {
   try {
     const db = getDbInstance();
     db.prepare("DELETE FROM key_value WHERE namespace = ? AND key = ?").run(
       OBSIDIAN_NAMESPACE,
       OBSIDIAN_TOKEN_KEY
     );
-  } catch {
-    // Non-fatal.
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to clear Obsidian API token:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
@@ -65,26 +79,40 @@ export function getObsidianBaseUrl(): string {
   }
 }
 
-export function setObsidianBaseUrl(url: string): void {
+/** Returns false (and logs) when the write fails, so callers never report a phantom save. */
+export function setObsidianBaseUrl(url: string): boolean {
   try {
     const db = getDbInstance();
-    db.prepare(
-      "INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)"
-    ).run(OBSIDIAN_NAMESPACE, "base_url", JSON.stringify(url));
-  } catch {
-    // Non-fatal.
+    db.prepare("INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)").run(
+      OBSIDIAN_NAMESPACE,
+      "base_url",
+      JSON.stringify(url)
+    );
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to persist Obsidian base URL:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
-export function clearObsidianBaseUrl(): void {
+/** Returns false (and logs) when the delete fails — the stored value is still there. */
+export function clearObsidianBaseUrl(): boolean {
   try {
     const db = getDbInstance();
     db.prepare("DELETE FROM key_value WHERE namespace = ? AND key = ?").run(
       OBSIDIAN_NAMESPACE,
       "base_url"
     );
-  } catch {
-    // Non-fatal.
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to clear Obsidian base URL:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
@@ -104,26 +132,40 @@ export function getObsidianVaultPath(): string | null {
   }
 }
 
-export function setObsidianVaultPath(vaultPath: string): void {
+/** Returns false (and logs) when the write fails, so callers never report a phantom save. */
+export function setObsidianVaultPath(vaultPath: string): boolean {
   try {
     const db = getDbInstance();
-    db.prepare(
-      "INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)"
-    ).run(OBSIDIAN_NAMESPACE, "vault_path", JSON.stringify(vaultPath));
-  } catch {
-    // Non-fatal.
+    db.prepare("INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)").run(
+      OBSIDIAN_NAMESPACE,
+      "vault_path",
+      JSON.stringify(vaultPath)
+    );
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to persist Obsidian vault path:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
-export function clearObsidianVaultPath(): void {
+/** Returns false (and logs) when the delete fails — the stored value is still there. */
+export function clearObsidianVaultPath(): boolean {
   try {
     const db = getDbInstance();
     db.prepare("DELETE FROM key_value WHERE namespace = ? AND key = ?").run(
       OBSIDIAN_NAMESPACE,
       "vault_path"
     );
-  } catch {
-    // Non-fatal.
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to clear Obsidian vault path:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
@@ -143,26 +185,40 @@ export function getWebdavUsername(): string | null {
   }
 }
 
-export function setWebdavUsername(username: string): void {
+/** Returns false (and logs) when the write fails, so callers never report a phantom save. */
+export function setWebdavUsername(username: string): boolean {
   try {
     const db = getDbInstance();
-    db.prepare(
-      "INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)"
-    ).run(OBSIDIAN_NAMESPACE, "webdav_username", JSON.stringify(username));
-  } catch {
-    // Non-fatal.
+    db.prepare("INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)").run(
+      OBSIDIAN_NAMESPACE,
+      "webdav_username",
+      JSON.stringify(username)
+    );
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to persist Obsidian WebDAV username:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
-export function clearWebdavUsername(): void {
+/** Returns false (and logs) when the delete fails — the stored value is still there. */
+export function clearWebdavUsername(): boolean {
   try {
     const db = getDbInstance();
     db.prepare("DELETE FROM key_value WHERE namespace = ? AND key = ?").run(
       OBSIDIAN_NAMESPACE,
       "webdav_username"
     );
-  } catch {
-    // Non-fatal.
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to clear Obsidian WebDAV username:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
@@ -184,27 +240,41 @@ export function getWebdavPassword(): string | null {
   }
 }
 
-export function setWebdavPassword(password: string): void {
+/** Returns false (and logs) when the write fails, so callers never report a phantom save. */
+export function setWebdavPassword(password: string): boolean {
   try {
     const db = getDbInstance();
     const encrypted = encrypt(password) ?? password;
-    db.prepare(
-      "INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)"
-    ).run(OBSIDIAN_NAMESPACE, "webdav_password", JSON.stringify(encrypted));
-  } catch {
-    // Non-fatal.
+    db.prepare("INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)").run(
+      OBSIDIAN_NAMESPACE,
+      "webdav_password",
+      JSON.stringify(encrypted)
+    );
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to persist Obsidian WebDAV password:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
-export function clearWebdavPassword(): void {
+/** Returns false (and logs) when the delete fails — the stored value is still there. */
+export function clearWebdavPassword(): boolean {
   try {
     const db = getDbInstance();
     db.prepare("DELETE FROM key_value WHERE namespace = ? AND key = ?").run(
       OBSIDIAN_NAMESPACE,
       "webdav_password"
     );
-  } catch {
-    // Non-fatal.
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to clear Obsidian WebDAV password:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
@@ -223,30 +293,49 @@ export function getWebdavEnabled(): boolean {
   }
 }
 
-export function setWebdavEnabled(enabled: boolean): void {
+/** Returns false (and logs) when the write fails, so callers never report a phantom save. */
+export function setWebdavEnabled(enabled: boolean): boolean {
   try {
     const db = getDbInstance();
-    db.prepare(
-      "INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)"
-    ).run(OBSIDIAN_NAMESPACE, "webdav_enabled", JSON.stringify(enabled));
-  } catch {
-    // Non-fatal.
+    db.prepare("INSERT OR REPLACE INTO key_value (namespace, key, value) VALUES (?, ?, ?)").run(
+      OBSIDIAN_NAMESPACE,
+      "webdav_enabled",
+      JSON.stringify(enabled)
+    );
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to persist Obsidian WebDAV toggle:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
-export function clearWebdavEnabled(): void {
+/** Returns false (and logs) when the delete fails — the stored value is still there. */
+export function clearWebdavEnabled(): boolean {
   try {
     const db = getDbInstance();
     db.prepare("DELETE FROM key_value WHERE namespace = ? AND key = ?").run(
       OBSIDIAN_NAMESPACE,
       "webdav_enabled"
     );
-  } catch {
-    // Non-fatal.
+    return true;
+  } catch (error: unknown) {
+    console.error(
+      "[DB] Failed to clear Obsidian WebDAV toggle:",
+      error instanceof Error ? error.message : String(error)
+    );
+    return false;
   }
 }
 
-export function getObsidianConfig(): { token: string | null; connected: boolean; baseUrl: string; vaultPath: string | null } {
+export function getObsidianConfig(): {
+  token: string | null;
+  connected: boolean;
+  baseUrl: string;
+  vaultPath: string | null;
+} {
   const token = getObsidianToken();
   const baseUrl = getObsidianBaseUrl();
   const vaultPath = getObsidianVaultPath();

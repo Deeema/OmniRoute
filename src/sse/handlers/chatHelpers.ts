@@ -804,7 +804,13 @@ export async function safeLogEvents({
       account: credentials.connectionId?.slice(0, 8) || null,
       tlsFingerprint: tlsFingerprintUsed,
     });
-  } catch {}
+  } catch (err: unknown) {
+    log.warn("PROXY_EVENT_LOG", "Failed to record proxy event", {
+      provider,
+      model,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 
   try {
     logTranslationEvent({
@@ -819,7 +825,13 @@ export async function safeLogEvents({
       connectionId: credentials.connectionId || null,
       comboName: comboName || null,
     });
-  } catch {}
+  } catch (err: unknown) {
+    log.warn("TRANSLATION_EVENT_LOG", "Failed to record translation event", {
+      provider,
+      model,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 export function withSessionHeader(response: Response, sessionId: string | null): Response {

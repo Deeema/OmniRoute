@@ -923,7 +923,14 @@ export async function handleChat(
           startTime: telemetry?.startTime,
           requestBody: clientRawRequest?.body ?? null,
         });
-      } catch {}
+      } catch (err: unknown) {
+        // Losing this write silently is what "zero requests" dashboards look like.
+        log.warn("COMBO_REJECTED_USAGE", "Failed to record rejected combo request usage", {
+          combo: combo.name,
+          status: response.status,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
     return withCorrelationId(withSessionHeader(response, sessionId), reqId);
   }
@@ -941,7 +948,12 @@ export async function handleChat(
         if (routingCombo?.id) {
           routingComboId = routingCombo.id;
         }
-      } catch {}
+      } catch (err: unknown) {
+        log.debug("ROUTING_COMBO_LOOKUP", "Combo lookup by model prefix failed", {
+          prefix: providerPrefix,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   }
   const response = await handleSingleModelChat(
@@ -1174,7 +1186,14 @@ async function handleSingleModelChat(
         correlationId: runtimeOptions?.correlationId ?? null,
         startTime: telemetry?.startTime,
       });
-    } catch {}
+    } catch (err: unknown) {
+      log.warn("GATE_REJECTED_USAGE", "Failed to record gate-rejected request usage", {
+        provider,
+        model,
+        status: gate.status,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
     return gate;
   }
 

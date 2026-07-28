@@ -2574,7 +2574,14 @@ export async function handleChatCore({
       let finalized = false;
       try {
         finalized = onClientDisconnectFinalize?.(event) === true;
-      } catch {}
+      } catch (error: unknown) {
+        // A finalizer that throws here leaves the request "pending" forever on the
+        // dashboard, so it must not disappear without a trace.
+        console.warn(
+          `[chatCore] Client-disconnect finalizer failed for ${provider}/${model}:`,
+          error instanceof Error ? error.message : String(error)
+        );
+      }
       if (!finalized) {
         try {
           finalizePendingScope(pendingScope, {
@@ -2583,11 +2590,21 @@ export async function handleChatCore({
             errorCode: "client_disconnected",
           });
           finalized = true;
-        } catch {}
+        } catch (error: unknown) {
+          console.warn(
+            `[chatCore] Failed to finalize pending scope after client disconnect for ${provider}/${model}:`,
+            error instanceof Error ? error.message : String(error)
+          );
+        }
       }
       try {
         onDisconnect?.(event);
-      } catch {}
+      } catch (error: unknown) {
+        console.warn(
+          `[chatCore] onDisconnect callback failed for ${provider}/${model}:`,
+          error instanceof Error ? error.message : String(error)
+        );
+      }
       return finalized;
     },
     onError: (event) => onPipelineStreamError?.(event),

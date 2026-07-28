@@ -50,14 +50,20 @@ export async function enableObsidianVaultSync(
   }
 
   try {
-    setObsidianVaultPath(resolvedPath);
-
     const username = generateRandomString(12);
     const password = generateRandomString(24);
 
-    setWebdavUsername(username);
-    setWebdavPassword(password);
-    setWebdavEnabled(true);
+    // Handing back credentials that were never persisted would leave the caller
+    // with a WebDAV login the server does not know about.
+    const writes = [
+      setObsidianVaultPath(resolvedPath),
+      setWebdavUsername(username),
+      setWebdavPassword(password),
+      setWebdavEnabled(true),
+    ];
+    if (writes.some((ok) => !ok)) {
+      return { success: false, error: "Failed to persist Obsidian vault sync settings" };
+    }
 
     return { success: true, vaultPath: resolvedPath, username, password };
   } catch (error) {
@@ -72,10 +78,15 @@ export async function disableObsidianVaultSync(): Promise<{ success: boolean; er
     if (vaultPath) {
       removeStignore(vaultPath);
     }
-    clearObsidianVaultPath();
-    clearWebdavUsername();
-    clearWebdavPassword();
-    clearWebdavEnabled();
+    const clears = [
+      clearObsidianVaultPath(),
+      clearWebdavUsername(),
+      clearWebdavPassword(),
+      clearWebdavEnabled(),
+    ];
+    if (clears.some((ok) => !ok)) {
+      return { success: false, error: "Failed to clear Obsidian vault sync settings" };
+    }
     return { success: true };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

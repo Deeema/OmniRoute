@@ -121,6 +121,9 @@ interface TransitionRecord {
   reason?: string;
 }
 
+/** Min gap between persistence-failure warnings for one breaker. */
+const PERSIST_ERROR_LOG_INTERVAL_MS = 60_000;
+
 export class CircuitBreaker {
   name: string;
   failureThreshold: number;
@@ -149,6 +152,8 @@ export class CircuitBreaker {
   transitionHistory: TransitionRecord[];
   /** Max transition history entries */
   maxTransitionHistory: number;
+  /** Throttle for persistence-failure warnings — _persistToDb runs on every success */
+  lastPersistErrorLogAt: number;
 
   constructor(name: string, options: CircuitBreakerOptions = {}) {
     this.name = name;
@@ -176,6 +181,7 @@ export class CircuitBreaker {
     this.openCycleCount = 0;
     this.transitionHistory = [];
     this.maxTransitionHistory = 20;
+    this.lastPersistErrorLogAt = 0;
 
     this._restoreFromDb();
   }
@@ -229,8 +235,19 @@ export class CircuitBreaker {
           kindFailureCounts: this.kindFailureCounts,
         },
       });
-    } catch {
-      // Non-critical
+    } catch (error: unknown) {
+      // Not fatal for the in-memory breaker, but a breaker whose state never
+      // reaches SQLite comes back CLOSED after a restart and sends traffic
+      // straight back to the provider it was protecting. Warn (throttled —
+      // this runs on every recorded success) instead of dropping it.
+      const now = Date.now();
+      if (now - this.lastPersistErrorLogAt > PERSIST_ERROR_LOG_INTERVAL_MS) {
+        this.lastPersistErrorLogAt = now;
+        console.warn(
+          `[CIRCUIT_BREAKER] Failed to persist state for "${this.name}" (state=${this.state}):`,
+          error instanceof Error ? error.message : String(error)
+        );
+      }
     }
   }
 
@@ -512,7 +529,12 @@ const _registrySweep = setInterval(() => {
       registry.delete(name);
       try {
         deleteCircuitBreakerState(name);
-      } catch {}
+      } catch (error: unknown) {
+        console.warn(
+          `[CIRCUIT_BREAKER] Failed to delete persisted state for swept breaker "${name}":`,
+          error instanceof Error ? error.message : String(error)
+        );
+      }
     }
   }
 }, 5 * 60_000);
@@ -544,7 +566,12 @@ function evictColdBreakersIfNeeded(): void {
     registry.delete(candidates[i].name);
     try {
       deleteCircuitBreakerState(candidates[i].name);
-    } catch {}
+    } catch (error: unknown) {
+      console.warn(
+        `[CIRCUIT_BREAKER] Failed to delete persisted state for evicted breaker "${candidates[i].name}":`,
+        error instanceof Error ? error.message : String(error)
+      );
+    }
   }
 }
 

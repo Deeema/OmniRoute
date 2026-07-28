@@ -212,9 +212,16 @@ export async function resolveCachedCatalogResponse(
   if (!inflight) {
     inflight = runBuilder(buildPayload, request).then((payload) => storePayload(cacheKey, payload));
     catalogInFlight.set(cacheKey, inflight);
-    inflight.finally(() => {
-      if (catalogInFlight.get(cacheKey) === inflight) catalogInFlight.delete(cacheKey);
-    });
+    // `.finally()` returns a *derived* promise that rejects with the same reason, so
+    // chaining it directly would leave that derivative unhandled and raise an
+    // unhandledRejection on a failed build even though the awaiting caller below
+    // handles the original. Neutralize the copy first — same shape as the
+    // background-refresh cleanup.
+    inflight
+      .catch(() => {})
+      .finally(() => {
+        if (catalogInFlight.get(cacheKey) === inflight) catalogInFlight.delete(cacheKey);
+      });
   }
 
   const payload = await inflight;
