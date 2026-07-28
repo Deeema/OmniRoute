@@ -130,3 +130,58 @@ describe("deliverWebhook — runtime SSRF guard returns error without firing fet
     assert.ok(typeof res.error === "string" && /private|blocked|local/i.test(res.error));
   });
 });
+
+describe("deliverWebhook — redirects cannot escape the SSRF guard", () => {
+  it("refuses to follow a 302 to the cloud-metadata endpoint", async () => {
+    const originalFetch = globalThis.fetch;
+    const targets: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      targets.push(url);
+      return new Response(null, {
+        status: 302,
+        headers: { location: "http://169.254.169.254/latest/meta-data/" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const res = await deliverWebhook(
+        "https://example.com/hooks/abc",
+        { event: "test.ping", timestamp: new Date().toISOString(), data: {} },
+        "secret",
+        0
+      );
+      assert.equal(res.success, false);
+      assert.equal(res.status, 0);
+      assert.deepEqual(targets, ["https://example.com/hooks/abc"]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("follows a redirect to another public host", async () => {
+    const originalFetch = globalThis.fetch;
+    const targets: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      targets.push(url);
+      return targets.length === 1
+        ? new Response(null, { status: 307, headers: { location: "https://hooks.example.net/x" } })
+        : new Response("ok", { status: 200 });
+    }) as typeof fetch;
+
+    try {
+      const res = await deliverWebhook(
+        "https://example.com/hooks/abc",
+        { event: "test.ping", timestamp: new Date().toISOString(), data: {} },
+        "secret",
+        0
+      );
+      assert.equal(res.success, true);
+      assert.equal(res.status, 200);
+      assert.deepEqual(targets, ["https://example.com/hooks/abc", "https://hooks.example.net/x"]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

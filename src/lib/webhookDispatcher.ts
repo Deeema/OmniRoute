@@ -36,18 +36,45 @@ export function decryptMetadata(encrypted: string | null): Record<string, string
   }
 }
 
+const MAX_WEBHOOK_REDIRECTS = 3;
+
+/**
+ * POST to a webhook target with manual redirect handling. `fetch` follows
+ * redirects transparently, which would let a 3xx from an allowed host bounce the
+ * delivery to an internal service or the cloud-metadata endpoint — the exact
+ * SSRF that `parseAndValidateWebhookUrl` blocks on the initial URL. Every hop is
+ * re-validated with the same guard (same pattern as
+ * `proxySubscription/subscriptionService.ts::doSafeFetch`).
+ */
+async function postWithGuardedRedirects(
+  url: string,
+  init: RequestInit & { headers: Record<string, string>; body: string }
+): Promise<Response> {
+  let target = parseAndValidateWebhookUrl(url).toString();
+
+  for (let hop = 0; ; hop++) {
+    const res = await fetch(target, { ...init, method: "POST", redirect: "manual" });
+    if (res.status < 300 || res.status >= 400) return res;
+
+    const location = res.headers.get("location");
+    if (!location) return res;
+    if (hop >= MAX_WEBHOOK_REDIRECTS) {
+      throw new Error("Webhook delivery exceeded the redirect limit");
+    }
+    target = parseAndValidateWebhookUrl(new URL(location, target)).toString();
+  }
+}
+
 async function deliverRaw(
   url: string,
   body: Record<string, unknown>
 ): Promise<{ success: boolean; status: number; latencyMs: number; error?: string }> {
   const start = Date.now();
   try {
-    parseAndValidateWebhookUrl(url);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10_000);
     try {
-      const res = await fetch(url, {
-        method: "POST",
+      const res = await postWithGuardedRedirects(url, {
         headers: { "Content-Type": "application/json", "User-Agent": "OmniRoute-Webhook/1.0" },
         body: JSON.stringify(body),
         signal: controller.signal,
@@ -98,8 +125,7 @@ export async function deliverWebhook(
 
       let res: Response;
       try {
-        res = await fetch(url, {
-          method: "POST",
+        res = await postWithGuardedRedirects(url, {
           headers,
           body,
           signal: controller.signal,

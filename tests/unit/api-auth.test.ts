@@ -511,3 +511,65 @@ test("requireManagementAuth returns null for valid JWT cookie", async () => {
   const res = await requireManagementAuth(request as unknown as Request);
   assert.equal(res, null);
 });
+
+// ── Trusted-locality bootstrap gate (Host-header spoofing) ───────────────────
+// The fresh-install bootstrap branch of isAuthRequired() stays open on loopback
+// only. Locality must come from the trusted peer stamp installed by the custom
+// server, never from the client-controlled Host header.
+
+const {
+  PEER_IP_HEADER: PEER_IP,
+  VIA_PROXY_HEADER: VIA_PROXY,
+  AUTHZ_HEADER_PEER_LOCALITY: PEER_LOCALITY,
+} = await import("../../src/server/authz/headers.ts");
+
+function stampedRequest(headers: Record<string, string>) {
+  return new Request("http://localhost/api/providers", { headers });
+}
+
+test("isAuthRequired ignores a spoofed loopback Host when the server stamps peers", async () => {
+  await localDb.updateSettings({ requireLogin: true, password: "" });
+  process.env.OMNIROUTE_PEER_STAMP_TOKEN = "stamp-token-for-tests";
+  try {
+    // Remote caller sending `Host: localhost` with no (or forged) stamp.
+    assert.equal(await apiAuth.isAuthRequired(stampedRequest({})), true);
+    assert.equal(
+      await apiAuth.isAuthRequired(stampedRequest({ [PEER_IP]: "wrong-token|127.0.0.1" })),
+      true
+    );
+    // A forged locality header loses to the trusted stamp.
+    assert.equal(
+      await apiAuth.isAuthRequired(
+        stampedRequest({
+          [PEER_IP]: `stamp-token-for-tests|203.0.113.10`,
+          [PEER_LOCALITY]: "loopback",
+        })
+      ),
+      true
+    );
+    // Genuine loopback socket → bootstrap stays open.
+    assert.equal(
+      await apiAuth.isAuthRequired(
+        stampedRequest({ [PEER_IP]: "stamp-token-for-tests|127.0.0.1" })
+      ),
+      false
+    );
+    // Loopback socket behind a reverse proxy is not local.
+    assert.equal(
+      await apiAuth.isAuthRequired(
+        stampedRequest({
+          [PEER_IP]: "stamp-token-for-tests|127.0.0.1",
+          [VIA_PROXY]: "stamp-token-for-tests|1",
+        })
+      ),
+      true
+    );
+    // Route-handler context: the pipeline stripped the stamp and left its verdict.
+    assert.equal(
+      await apiAuth.isAuthRequired(stampedRequest({ [PEER_LOCALITY]: "loopback" })),
+      false
+    );
+  } finally {
+    delete process.env.OMNIROUTE_PEER_STAMP_TOKEN;
+  }
+});

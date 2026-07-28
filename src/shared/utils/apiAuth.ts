@@ -10,6 +10,12 @@
 import { jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { getSettings } from "@/lib/localDb";
+import {
+  AUTHZ_HEADER_PEER_LOCALITY,
+  PEER_IP_HEADER,
+  VIA_PROXY_HEADER,
+} from "@/server/authz/headers";
+import { classifyStampedPeerLocality } from "@/server/authz/peerStamp";
 import { isPublicApiRoute } from "@/shared/constants/publicApiRoutes";
 import { extractApiKey } from "@/sse/services/auth";
 
@@ -121,6 +127,57 @@ function getRequestHostname(request: RequestLike | Request | null | undefined): 
   } catch {
     return host.split(":")[0] || null;
   }
+}
+
+/**
+ * Trusted locality verdict for a request, or `null` when no trusted signal is
+ * available (no peer-stamping server in front of Next — unit tests, direct Node
+ * harnesses).
+ *
+ * Precedence matters: the token-protected peer-IP stamp is read FIRST because
+ * `AUTHZ_HEADER_PEER_LOCALITY` is only trustworthy on the post-middleware
+ * (forwarded) request. On the raw inbound request that the authz policies
+ * evaluate, a remote caller could have supplied that header themselves; the
+ * stamp always wins there, and the pipeline strips client copies before route
+ * handlers run.
+ */
+function resolveTrustedLocality(
+  request: RequestLike | Request | null | undefined
+): "loopback" | "lan" | "remote" | null {
+  const headers =
+    request && typeof request === "object" && "headers" in request ? request.headers : undefined;
+  if (!headers?.get) return null;
+
+  const stampToken = process.env.OMNIROUTE_PEER_STAMP_TOKEN;
+  if (!stampToken) return null;
+
+  const peerStamp = headers.get(PEER_IP_HEADER);
+  if (peerStamp) {
+    return classifyStampedPeerLocality(peerStamp, headers.get(VIA_PROXY_HEADER), stampToken);
+  }
+
+  // Route-handler context: the pipeline strips the peer stamp from the forwarded
+  // request and replaces it with its own locality verdict (client copies of that
+  // header are stripped too, so this value comes from the pipeline).
+  const forwarded = headers.get(AUTHZ_HEADER_PEER_LOCALITY);
+  if (forwarded === "loopback" || forwarded === "lan" || forwarded === "remote") return forwarded;
+
+  return "remote";
+}
+
+/**
+ * Loopback check for auth decisions. Uses the trusted peer stamp when the
+ * serving process installs one, and only falls back to the Host-derived check
+ * when no trusted signal exists at all. The Host header is client-controlled, so
+ * deciding locality from it alone lets a remote caller send `Host: localhost` to
+ * take a loopback-only branch.
+ */
+export function isTrustedLoopbackRequest(
+  request: RequestLike | Request | null | undefined
+): boolean {
+  const locality = resolveTrustedLocality(request);
+  if (locality !== null) return locality === "loopback";
+  return isLoopbackRequest(request);
 }
 
 export function isLoopbackRequest(request: RequestLike | Request | null | undefined): boolean {
@@ -353,7 +410,7 @@ export async function isAuthRequired(
         return false;
       }
 
-      return settings.setupComplete === true || !isLoopbackRequest(request);
+      return settings.setupComplete === true || !isTrustedLoopbackRequest(request);
     }
 
     return true;

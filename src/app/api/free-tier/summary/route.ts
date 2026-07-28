@@ -3,8 +3,10 @@ import { FREE_CATALOG_CURATED_AT } from "@omniroute/open-sse/config/freeModelCat
 import { listNoCredentialProviders } from "@/shared/utils/providerCredentialRequirement";
 import { sumUsageTokensThisMonth } from "@/lib/db/usageSummary";
 
+// No `Access-Control-Allow-Origin` here: this is a MANAGEMENT-classified route,
+// so the origin decision belongs to the central fail-closed allowlist that the
+// middleware applies (`applyCorsHeaders`). See docs/security/CORS.md.
 const CORS = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
