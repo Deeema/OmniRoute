@@ -1,0 +1,1 @@
+- **refactor(api):** Ollama-compatible VS Code `api/show` / `api/tags` routes (tokenized + raw) and the two `proxies/bulk-assign` routes now share extracted utilities instead of duplicated copies ([#1](https://github.com/Deeema/OmniRoute/pull/1))
