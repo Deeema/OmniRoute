@@ -1,4 +1,5 @@
 import {
+  bulkAssignProxyToScope,
   createProxy,
   createProxyAndAssign,
   deleteProxyById,
@@ -8,7 +9,11 @@ import {
   updateProxyAndAssign,
 } from "@/lib/localDb";
 import { createErrorResponse, createErrorResponseFromUnknown } from "@/lib/api/errorResponse";
-import { createProxyRegistrySchema, updateProxyRegistrySchema } from "@/shared/validation/schemas";
+import {
+  bulkProxyAssignmentSchema,
+  createProxyRegistrySchema,
+  updateProxyRegistrySchema,
+} from "@/shared/validation/schemas";
 import { isValidationFailure, validateBody } from "@/shared/validation/helpers";
 import { clearDispatcherCache } from "@omniroute/open-sse/utils/proxyDispatcher";
 
@@ -119,6 +124,38 @@ export async function handleProxyUpdate(request: Request) {
     return Response.json(updated);
   } catch (error) {
     return createErrorResponseFromUnknown(error, "Failed to update proxy");
+  }
+}
+
+export async function handleProxyBulkAssign(request: Request) {
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) return parsed.response;
+
+  try {
+    const validation = validateBody(bulkProxyAssignmentSchema, parsed.body);
+    if (isValidationFailure(validation)) {
+      return createErrorResponse({
+        status: 400,
+        message: validation.error.message,
+        details: validation.error.details,
+        type: "invalid_request",
+      });
+    }
+
+    const { scope, scopeIds, proxyId } = validation.data;
+    const normalizedScope = scope === "key" ? "account" : scope;
+    const result = await bulkAssignProxyToScope(normalizedScope, scopeIds || [], proxyId || null);
+    clearDispatcherCache();
+
+    return Response.json({
+      success: true,
+      scope: normalizedScope,
+      requested: normalizedScope === "global" ? 1 : (scopeIds || []).length,
+      updated: result.updated,
+      failed: result.failed,
+    });
+  } catch (error) {
+    return createErrorResponseFromUnknown(error, "Failed to run bulk assignment");
   }
 }
 
